@@ -29,11 +29,27 @@
     endpoint: 'https://n8n.julianreich.ch/webhook/somedia-sidekick'
   };
 
+  // Access code: asked once per browser and kept in localStorage, never in this public file
+  const CODE_KEY = 'somedia_sidekick_code';
+
+  function getAccessCode() {
+    let code = localStorage.getItem(CODE_KEY);
+    if (!code) {
+      const input = window.prompt('Somedia Sidekick: Bitte Zugangscode eingeben') || '';
+      code = input.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!code) throw new Error('Kein Zugangscode eingegeben');
+      localStorage.setItem(CODE_KEY, code);
+    }
+    return code;
+  }
+
   async function callN8NAPI(type, content, context = {}) {
+    const code = getAccessCode();
     const response = await fetch(N8N_API.endpoint, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'X-Sidekick-Code': code
       },
       body: JSON.stringify({
         type: type,
@@ -41,6 +57,11 @@
         context: context
       })
     });
+
+    if (response.status === 401 || response.status === 403) {
+      localStorage.removeItem(CODE_KEY);
+      throw new Error('Zugangscode falsch. Bitte nochmals versuchen.');
+    }
 
     if (!response.ok) {
       const error = await response.text();
